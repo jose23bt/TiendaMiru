@@ -211,7 +211,7 @@ header{position:relative}
 <div id="aviso" role="status" aria-live="polite"></div>
 <div id="sheet" hidden></div>
 <div id="cuenta" hidden></div>
-<script src="nube-config.js?v=202611262057"></script>
+<script src="nube-config.js?v=202611262128"></script>
 <script type="module">
 /* ==================== Tienda online ====================
    · No pide cuenta. Lee un solo documento público, tienda/{negocio}, que la app de gestión publica con la carta
@@ -230,6 +230,8 @@ const params = new URLSearchParams(location.search);
 const slug = (params.get('n') || 'miru').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 30);
 const VISTA = params.has('vista');
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+// Número de WhatsApp para wa.me (Argentina): 11 5907-6070, 011…, 15…, +54 11… → 5491159076070. Igual que en la portada (js/util.js).
+const waNum = v => { let n = String(v || '').replace(/\D/g, '').replace(/^0+/, ''); if (/^15\d{8}$/.test(n)) n = '11' + n.slice(2); if (n.length === 10) n = '549' + n; else if (/^54[1-8]\d{9}$/.test(n)) n = '549' + n.slice(2); return n.length >= 12 ? n : ''; };
 let T = null, db = null, FS = null, q = '', enviando = false, hecho = null, error = '', detId = null, detS = '', okAntes = null;
 const FOTOS = {}; // id de foto -> data:image/jpeg
 const cart = new Map(); // «idPlato» o «idPlato~idSalsa» -> cantidad (una pasta con salsa distinta es otra línea)
@@ -875,6 +877,7 @@ if (VISTA) {
     const s = await FS.getDoc(FS.doc(db, 'tienda', slug));
     if (!s.exists()) throw new Error('sin-tienda');
     T = JSON.parse(s.data().j);
+    T.wa = waNum(T.wa); // «11 5907-6070» → 5491159076070: wa.me necesita el número completo con 549
     mostrar(); cargarFotos(); iniciarAuth(); cargarMis().then(refrescarTop); volverDeMP();
     { const pl = params.get('plato'); if (pl && plato(pl) && !params.get('mp')) { detId = String(plato(pl).id); detS = ''; detalle() } } // enlace directo a un plato (lo usa tiendamiru.com)
     setInterval(() => { if ($('#sheet').hidden && !detId && document.activeElement.id !== 'q' && estado().ok !== okAntes) pintar(); else { const e = estado(), n = $('#est'); if (n) { n.lastChild.textContent = e.txt } } }, 60000); // el cartel de abierto o cerrado se actualiza solo

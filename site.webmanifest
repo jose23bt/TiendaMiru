@@ -3,7 +3,7 @@
   "short_name": "MIRU",
   "description": "Pizza a la leña y pastas artesanales en Lomas de Zamora. Pedí online.",
   "start_url": "/",
-  "display": "standalone",
+  "display": "browser",
   "background_color": "#0e0c0a",
   "theme_color": "#0e0c0a",
   "lang": "es-AR",
