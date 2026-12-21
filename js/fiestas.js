@@ -11,8 +11,9 @@
     '2026-12-31': '', '2027-01-01': '', '2027-01-02': '', '2027-01-03': '', '2027-01-04': '', '2027-01-05': '', '2027-01-06': '', '2027-01-07': ''
   };
   const FILAS = [
+    { hasta: '2026-12-22', fecha: '22 dic', sobre: 'Martes', txt: 'Estamos abiertos', corto: '22/12 (martes) abiertos', clase: 'claro' },
     { hasta: '2026-12-24', fecha: '24 dic', txt: 'Cerrado', corto: '24/12 cerrado' },
-    { hasta: '2026-12-25', fecha: '25 dic', sobre: 'Abrimos a la noche', txt: '19:00 a 23:30 hs', corto: '25/12 de 19 a 23:30', fuerte: true },
+    { hasta: '2026-12-25', fecha: '25 dic', sobre: 'Abrimos a la noche', txt: '19:00 a 23:30 hs', corto: '25/12 de 19 a 23:30', clase: 'fuerte' },
     { hasta: '2027-01-07', fecha: '31 dic', chapa: 'Hasta el 7 de enero', txt: 'Cerrado', corto: '31/12 al 7/1 cerrado' },
     { hasta: '2027-01-08', fecha: '8 ene', sobre: 'Reabrimos', txt: 'Volvemos al horno', corto: '8/1 reabrimos' }
   ];
@@ -78,6 +79,7 @@
 .fi-f:first-child{border-top:0}
 .fi-f dt,.fi-f dd b{font:400 2rem/1 'Bebas Neue',Impact,sans-serif;letter-spacing:1px;text-transform:uppercase}
 .fi-f dd{margin:0}.fi-f dd b{display:block;color:#d9ae85}
+.fi-f.claro dd b{color:#f0ead8}.fi-f.claro small{color:#d9ae85}
 .fi-f small{display:block;margin-bottom:.25rem;font-weight:700;font-size:.72rem;letter-spacing:2.5px;text-transform:uppercase}
 .fi-f small.chapa{width:fit-content;padding:.2rem .5rem;background:#dc4e0f;color:#0e0c0a}
 .fi-f.fuerte{margin:0 -1.5rem;padding-left:1.5rem;padding-right:1.5rem;border-color:#dc4e0f;background:#dc4e0f;color:#0e0c0a}.fi-f.fuerte dd b{color:#0e0c0a}
@@ -112,7 +114,7 @@
     <div class="fi-cab"><div><img class="fi-logo" src="/Imagenes/logo-miru.png" alt="MIRU pizza y pasta"><h2 id="fi-t">Fiestas<br><span>en Miru.</span></h2></div>
       <div class="fi-dib" aria-hidden="true"><img src="${ARBOL}" alt=""><img src="${REGALO}" alt=""></div>
       <p class="fi-sobre">Horarios especiales · Navidad y Año Nuevo</p></div>
-    <dl>${filas.map(f => `<div class="fi-f${f.fuerte ? ' fuerte' : ''}"><dt>${f.fecha}</dt><dd>${f.chapa ? `<small class="chapa">${f.chapa}</small>` : f.sobre ? `<small>${f.sobre}</small>` : ''}<b>${f.txt}</b></dd></div>`).join('')}</dl>
+    <dl>${filas.map(f => `<div class="fi-f${f.clase ? ' ' + f.clase : ''}"><dt>${f.fecha}</dt><dd>${f.chapa ? `<small class="chapa">${f.chapa}</small>` : f.sobre ? `<small>${f.sobre}</small>` : ''}<b>${f.txt}</b></dd></div>`).join('')}</dl>
     <div class="fi-pie">🎅 Felices fiestas. Gracias por pedirnos todo el año.<span>@MIRULOMAS_</span></div>
     <button class="fi-ok" type="button" autofocus>Entendido</button>`;
   d.querySelector('.fi-logo').onerror = e => e.target.remove();
