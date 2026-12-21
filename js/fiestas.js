@@ -120,9 +120,8 @@
   document.body.appendChild(d);
   const abrir = () => { if (d.showModal && !d.open) { d.showModal(); d.scrollTop = 0; } };
 
-  // Se abre solo una vez por día en cada celular. No interrumpe a quien vuelve de pagar o entra directo a un plato.
+  // Se abre cada vez que se entra o se recarga la página. No interrumpe a quien vuelve de pagar o entra directo a un plato.
   const p = new URLSearchParams(location.search);
   if (p.has('mp') || p.has('plato')) return;
-  try { if (localStorage.getItem('miru_fiestas') === hoy) return; localStorage.setItem('miru_fiestas', hoy); } catch (e) {}
   setTimeout(abrir, 700);
 })();
