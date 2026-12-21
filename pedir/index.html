@@ -211,7 +211,8 @@ header{position:relative}
 <div id="aviso" role="status" aria-live="polite"></div>
 <div id="sheet" hidden></div>
 <div id="cuenta" hidden></div>
-<script src="nube-config.js?v=202611262128"></script>
+<script src="nube-config.js?v=202612211220"></script>
+<script src="/js/fiestas.js?v=1"></script>
 <script type="module">
 /* ==================== Tienda online ====================
    · No pide cuenta. Lee un solo documento público, tienda/{negocio}, que la app de gestión publica con la carta
@@ -383,8 +384,10 @@ function horarioAbierto(T, dia, hm) {
 function estado() {
   if (VISTA) return { ok: true, txt: 'Abierto' };
   if (!T.activa) return { ok: false, txt: 'No estamos tomando pedidos online por ahora' };
-  const d = new Date(), hm = d.getHours() * 60 + d.getMinutes(), hoy = d.getDay(), ab = horarioAbierto(T, hoy, hm);
+  const F = window.FIESTAS, d = new Date(), a0 = F ? F.ahora() : { hm: d.getHours() * 60 + d.getMinutes(), dia: d.getDay() }, hm = a0.hm, hoy = a0.dia; // hora de Buenos Aires y días de cierre: fiestas.js
+  const ab = horarioAbierto(F ? F.ajustar(T, a0) : T, hoy, hm);
   if (ab) return { ok: true, txt: ab.hasta ? 'Abierto · hasta las ' + ab.hasta : 'Abierto' };
+  const fi = F && F.vuelve(T, a0); if (fi) return fi;
   if (Array.isArray(T.hor) && T.hor.length === 7) { // próxima apertura: hoy más tarde, mañana o el día que sea
     for (let k = 0; k < 7; k++) {
       const dia = (hoy + k) % 7, f = franjasDe(T.hor[dia]).map(x => x[0]).filter(x => k > 0 || minDe(x) > hm).sort()[0];
@@ -477,7 +480,7 @@ function pintar() {
     ${T.aviso ? `<div class="aviso">${esc(T.aviso)}</div>` : ''}</div></header>
   <div class="tools"><div class="in"><div class="buscar"><input id="q" class="search" type="search" placeholder="Buscar en la carta" value="${esc(q)}" aria-label="Buscar en la carta">${VISTA ? '' : '<button class="dudas" type="button" data-chat aria-label="Preguntas frecuentes y chat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.6 7.3L3 20l1.3-5.1A8.4 8.4 0 1 1 21 11.5z"></path><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"></path></svg><span>¿Dudas?</span></button>'}</div>
     <div class="chips" id="chips">${cats.map((c, i) => `<button class="chip" data-do="cat" data-a="${i}">${esc(c.n)}</button>`).join('')}</div></div></div>
-  <main class="in">${!e.ok ? `<div class="card"><b>${esc(e.txt)}.</b> <span class="mu">Podés mirar la carta. Tomamos pedidos: ${esc(horarioTxt())}.</span></div>` : ''}
+  <main class="in">${!e.ok ? `<div class="card"><b>${esc(e.txt)}.</b> <span class="mu">Podés mirar la carta.${e.fiesta ? '' : ` Tomamos pedidos: ${esc(horarioTxt())}.`}</span></div>` : ''}
   ${dest.length ? `<h2 style="margin-top:20px">Destacados</h2><div class="dest">${dest.map(itemDest).join('')}</div>` : ''}
   ${cats.map((c, i) => `<section id="c${i}"><h2>${esc(c.n)}</h2>${c.d ? `<p class="cd">${esc(c.d)}</p>` : ''}<div class="${grilla ? 'grid' : 'list'}">${c.items.map(grilla ? itemGrilla : itemLista).join('')}</div></section>`).join('') || `<div class="empty">${T.cats.length ? 'No hay platos que coincidan con la búsqueda.' : 'Todavía no hay platos cargados.'}</div>`}
   <div class="card" style="margin-top:28px">${T.about ? `<h4>Sobre nosotros</h4><p style="margin-bottom:12px">${esc(T.about)}</p>` : '<h4>Dónde y cuándo</h4>'}${dirs}</div>
@@ -886,5 +889,5 @@ if (VISTA) {
   }
 }
 </script>
-<script src="/js/chat.js?v=4" defer></script>
+<script src="/js/chat.js?v=5" defer></script>
 </body></html>

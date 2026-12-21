@@ -256,7 +256,7 @@
       const salsa = Array.isArray(plato.o) && plato.o.length;
       return { t: plato.n + ': ' + plata(plato.p) + (salsa ? '\nAl pedir le podés sumar un adicional: ' + plato.o.slice(0, 4).map(o => o.n + ' (+' + plata(o.p) + ')').join(', ') + (plato.o.length > 4 ? '…' : '') + '.' : '') + '\n¿Lo pedís?', link: linkPedir(plato.id, 'Pedir ' + plato.n + ' →') };
     }
-    if (/horario|abren|abierto|abre|cierran|cierra|hora|dias|cuando|hoy/.test(n)) return { t: 'Nuestros horarios:\n' + ((T && String(T.horarios || '').trim()) || HORARIOS_RESPALDO).split('\n').map(l => '• ' + l.replace(/^[•\-\s]+/, '')).join('\n') + (T && T.activa === false ? '\n\nAhora la tienda online está pausada: escribinos por WhatsApp.' : '') };
+    if (/horario|abren|abierto|abre|cierran|cierra|hora|dias|cuando|hoy/.test(n)) return { t: (window.FIESTAS && window.FIESTAS.texto ? 'Horarios especiales por las fiestas:\n' + window.FIESTAS.texto.split('\n').map(l => '• ' + l).join('\n') + '\n\n' : '') + 'Nuestros horarios:\n' + ((T && String(T.horarios || '').trim()) || HORARIOS_RESPALDO).split('\n').map(l => '• ' + l.replace(/^[•\-\s]+/, '')).join('\n') + (T && T.activa === false ? '\n\nAhora la tienda online está pausada: escribinos por WhatsApp.' : '') };
     if (/envio|delivery|zona|llevan|llegan|reparto|domicilio|barrio|banfield|lanus|temperley|lomas|adrogue|turdera|avellaneda/.test(n)) {
       const zt = zonasTxt();
       if (conMapa()) return { t: 'Hacemos delivery en Lomas de Zamora y alrededores.' + (zt ? '\n' + zt : '') + '\nDecime tu dirección y te digo al toque si llegamos y cuánto sale el envío.', link: { accion: 'dir', label: 'Consultar mi dirección →', bg: '#c0392b' } };
