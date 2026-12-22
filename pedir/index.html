@@ -211,8 +211,8 @@ header{position:relative}
 <div id="aviso" role="status" aria-live="polite"></div>
 <div id="sheet" hidden></div>
 <div id="cuenta" hidden></div>
-<script src="nube-config.js?v=202612221444"></script>
-<script src="/js/fiestas.js?v=4"></script>
+<script src="nube-config.js?v=202612221730"></script>
+<script src="/js/fiestas.js?v=5"></script>
 <script type="module">
 /* ==================== Tienda online ====================
    · No pide cuenta. Lee un solo documento público, tienda/{negocio}, que la app de gestión publica con la carta
@@ -236,8 +236,8 @@ const waNum = v => { let n = String(v || '').replace(/\D/g, '').replace(/^0+/, '
 let T = null, db = null, FS = null, q = '', enviando = false, hecho = null, error = '', detId = null, detS = '', okAntes = null;
 const FOTOS = {}; // id de foto -> data:image/jpeg
 const cart = new Map(); // «idPlato» o «idPlato~idSalsa» -> cantidad (una pasta con salsa distinta es otra línea)
-let datos = { cli: '', tel: '', dir: '', dir2: '', zona: '', tipo: 'delivery', pago: 'Efectivo', nota: '', lat: null, lng: null, pid: '', nok: false, ver: null };
-try { Object.assign(datos, JSON.parse(localStorage.getItem('tienda_datos') || '{}'), { nota: '', ver: null }) } catch (e) {}
+let datos = { cli: '', tel: '', dir: '', dir2: '', zona: '', tipo: 'delivery', pago: 'Efectivo', nota: '', lat: null, lng: null, pid: '', nok: false, ver: null, pdia: '', phora: '' };
+try { Object.assign(datos, JSON.parse(localStorage.getItem('tienda_datos') || '{}'), { nota: '', ver: null, pdia: '', phora: '' }) } catch (e) {}
 
 const platos = () => T.cats.flatMap(c => c.items);
 const plato = id => platos().find(p => String(p.id) === String(id));
@@ -397,6 +397,44 @@ function estado() {
   }
   const a = minDe(T.desde); return { ok: false, txt: a !== null && hm < a && (T.dias || [hoy]).includes(hoy) ? 'Cerrado · abrimos a las ' + T.desde : 'Cerrado ahora' };
 }
+/* Preórdenes: con la tienda cerrada se puede pedir para las próximas 3 fechas de apertura. Turnos cada 30 minutos, desde media hora
+   después de abrir hasta el cierre. Devuelve [{ d: '2026-12-25', h: ['19:30', '20:00', …] }]. DIAS: fechas especiales (fiestas.js).
+   La misma función está en public/tienda.html y en functions/calculo.js: si se cambia una, cambiar la otra. */
+function turnosDe(T, DIAS, a) {
+  if (!T.activa || !Array.isArray(T.hor) || T.hor.length !== 7) return [];
+  const mas = n => new Date(Date.parse(a.iso + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10), dias = new Map();
+  let fechas = 0;
+  for (let k = 0; k < 21 && fechas < 3; k++) {
+    const iso = mas(k); let hay = false;
+    for (const [d, z] of franjasDe(iso in DIAS ? DIAS[iso] : T.hor[(a.dia + k) % 7])) {
+      const fin = minDe(z) > minDe(d) ? minDe(z) : minDe(z) + 1440; // pasa la medianoche
+      for (let m = Math.ceil((minDe(d) + 30) / 30) * 30; m <= fin; m += 30) {
+        if (k * 1440 + m < a.hm + 20) continue; // ese turno ya pasó o está encima
+        const f = m < 1440 ? iso : mas(k + 1), h = String(Math.floor(m % 1440 / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+        if (!dias.has(f)) dias.set(f, []); if (!dias.get(f).includes(h)) dias.get(f).push(h); hay = true;
+      }
+    }
+    if (hay) fechas++;
+  }
+  return [...dias].map(([d, h]) => ({ d, h: h.sort() })).sort((x, y) => x.d < y.d ? -1 : 1);
+}
+const turnos = () => VISTA || !window.FIESTAS || !FIESTAS.DIAS ? [] : turnosDe(T, FIESTAS.DIAS, FIESTAS.ahora());
+const puedePedir = () => estado().ok || turnos().length > 0; // cerrada también, como preorden
+// ¿El pedido que se está armando es una preorden? (si abrimos mientras lo arma, se respeta el horario que ya eligió)
+const esPre = () => !VISTA && (!estado().ok || !!datos.pdia);
+const fechaPara = iso => { const h = FIESTAS.ahora().iso, m = new Date(Date.parse(h + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10), n = DIAS[new Date(iso + 'T12:00:00Z').getUTCDay()] + ' ' + +iso.slice(8) + '/' + +iso.slice(5, 7); return iso === h ? 'hoy ' + n : iso === m ? 'mañana ' + n : 'el ' + n };
+const paraTxt = v => { const [d, h] = String(v || '').split(' '); return /^\d{4}-\d\d-\d\d$/.test(d) && h && window.FIESTAS ? fechaPara(d) + ' a las ' + h : '' };
+const paraElegido = () => esPre() && datos.pdia && datos.phora ? datos.pdia + ' ' + datos.phora : '';
+function paraHtml() {
+  if (!esPre()) return '';
+  const l = turnos(), ab = estado().ok; if (!l.length) return '';
+  if (!l.some(t => t.d === datos.pdia)) { datos.pdia = ab ? '' : l[0].d; datos.phora = '' }
+  const t = l.find(x => x.d === datos.pdia); if (t && !t.h.includes(datos.phora)) datos.phora = '';
+  const May = s => s[0].toUpperCase() + s.slice(1);
+  return `<div class="card"><h4>¿Para cuándo lo querés?</h4><p class="mu">${ab ? 'Ya abrimos: podés pedirlo para ahora o dejar el horario que elegiste.' : 'Ahora estamos cerrados. Dejá tu preorden y la preparamos para el horario que elijas.'}</p>
+      <label class="f">Día<select class="inp" id="f-pdia" data-f="pdia">${ab ? '<option value="">Lo antes posible</option>' : ''}${l.map(x => `<option value="${x.d}" ${x.d === datos.pdia ? 'selected' : ''}>${esc(May(fechaPara(x.d)))}</option>`).join('')}</select></label>
+      ${t ? `<label class="f">${datos.tipo === 'delivery' ? 'Hora de entrega (aproximada)' : 'Hora de retiro'}<select class="inp" id="f-phora" data-f="phora"><option value="">Elegí un horario…</option>${t.h.map(h => `<option ${h === datos.phora ? 'selected' : ''}>${h}</option>`).join('')}</select></label>` : ''}</div>`;
+}
 const horarioTxt = () => {
   if (T.horarios && String(T.horarios).trim()) return String(T.horarios).trim().split(/\n+/).join(' / ');
   const dias = Array.isArray(T.dias) && T.dias.length ? T.dias : [0, 1, 2, 3, 4, 5, 6]; return (dias.length === 7 ? 'Todos los días' : dias.slice().sort((x, y) => (x + 6) % 7 - (y + 6) % 7).map(i => DIAS[i]).join(', ')) + (T.desde && T.hasta ? ' de ' + T.desde + ' a ' + T.hasta : '');
@@ -448,7 +486,7 @@ function videoPortada() {
 
 /* ---- botón de agregar / contador de cada plato (se actualiza solo, sin rearmar la carta) ---- */
 function accion(p) {
-  if (!estado().ok) return '';
+  if (!puedePedir()) return '';
   const id = esc(p.id);
   if (p.o) { const k = cuentaPlato(p.id); return `<button class="add ${k ? 'n' : ''}" data-do="det" data-a="${id}" aria-label="Elegir adicionales de ${esc(p.n)}">${k || '+'}</button>` }
   const k = cart.get(String(p.id)) || 0;
@@ -480,7 +518,7 @@ function pintar() {
     ${T.aviso ? `<div class="aviso">${esc(T.aviso)}</div>` : ''}</div></header>
   <div class="tools"><div class="in"><div class="buscar"><input id="q" class="search" type="search" placeholder="Buscar en la carta" value="${esc(q)}" aria-label="Buscar en la carta">${VISTA ? '' : '<button class="dudas" type="button" data-chat aria-label="Preguntas frecuentes y chat"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-12.6 7.3L3 20l1.3-5.1A8.4 8.4 0 1 1 21 11.5z"></path><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"></path></svg><span>¿Dudas?</span></button>'}</div>
     <div class="chips" id="chips">${cats.map((c, i) => `<button class="chip" data-do="cat" data-a="${i}">${esc(c.n)}</button>`).join('')}</div></div></div>
-  <main class="in">${!e.ok ? `<div class="card"><b>${esc(e.txt)}.</b> <span class="mu">Podés mirar la carta.${e.fiesta ? '' : ` Tomamos pedidos: ${esc(horarioTxt())}.`}</span></div>` : ''}
+  <main class="in">${!e.ok ? `<div class="card"><b>${esc(e.txt)}.</b> <span class="mu">${turnos().length ? 'Igual podés pedir ahora: dejá tu <b>preorden</b> y elegí para qué día y hora la querés.' : 'Podés mirar la carta.'}${e.fiesta ? '' : ` Tomamos pedidos: ${esc(horarioTxt())}.`}</span></div>` : ''}
   ${dest.length ? `<h2 style="margin-top:20px">Destacados</h2><div class="dest">${dest.map(itemDest).join('')}</div>` : ''}
   ${cats.map((c, i) => `<section id="c${i}"><h2>${esc(c.n)}</h2>${c.d ? `<p class="cd">${esc(c.d)}</p>` : ''}<div class="${grilla ? 'grid' : 'list'}">${c.items.map(grilla ? itemGrilla : itemLista).join('')}</div></section>`).join('') || `<div class="empty">${T.cats.length ? 'No hay platos que coincidan con la búsqueda.' : 'Todavía no hay platos cargados.'}</div>`}
   <div class="card" style="margin-top:28px">${T.about ? `<h4>Sobre nosotros</h4><p style="margin-bottom:12px">${esc(T.about)}</p>` : '<h4>Dónde y cuándo</h4>'}${dirs}</div>
@@ -491,8 +529,8 @@ function pintar() {
 
 /* Barra del carrito y botones: se actualizan sin rearmar toda la carta */
 function barra() {
-  const n = cuenta(), e = estado();
-  $('#cartbar').innerHTML = n && e.ok ? `<div class="cartb">${minimo() && subtotal() < minimo() ? `<span class="min">Pedido mínimo ${plata(minimo())} · te faltan ${plata(minimo() - subtotal())}</span>` : ''}<button data-do="ver"><em>${n}</em><span>Ver mi pedido</span><b>${plata(subtotal())}</b></button></div>` : '';
+  const n = cuenta();
+  $('#cartbar').innerHTML = n && puedePedir() ? `<div class="cartb">${minimo() && subtotal() < minimo() ? `<span class="min">Pedido mínimo ${plata(minimo())} · te faltan ${plata(minimo() - subtotal())}</span>` : ''}<button data-do="ver"><em>${n}</em><span>Ver mi pedido</span><b>${plata(subtotal())}</b></button></div>` : '';
 }
 function refrescarBotones() {
   document.querySelectorAll('[data-acc]').forEach(n => { const p = plato(n.dataset.acc); if (p) n.innerHTML = accion(p) });
@@ -514,7 +552,7 @@ function detalle() {
   const n = $('#det'), p = detId && T ? plato(detId) : null;
   if (!p) { n.hidden = true; n.innerHTML = ''; return }
   const yaAbierta = !n.hidden, antes = yaAbierta && n.querySelector('.dsh') ? n.querySelector('.dsh').scrollTop : 0; // si ya estaba abierta, no se anima de nuevo ni pierde el desplazamiento
-  const ok = estado().ok, o = p.o && detS ? p.o.find(x => String(x.id) === detS) : null, key = clave(p.id, o ? o.id : ''), k = cart.get(key) || 0, u = p.p + (o ? o.p : 0);
+  const ok = puedePedir(), o = p.o && detS ? p.o.find(x => String(x.id) === detS) : null, key = clave(p.id, o ? o.id : ''), k = cart.get(key) || 0, u = p.p + (o ? o.p : 0);
   const salsas = p.o ? `<div class="ops"><b>Adicionales <span class="mu">(opcional)</span></b>${[{ id: '', n: 'Sin adicional', p: 0 }, ...p.o].map(x => `<button class="op ${String(x.id) === detS ? 'on' : ''}" data-do="sal" data-a="${esc(x.id)}"><i></i><span>${esc(x.n)}</span><em>${x.id === '' ? '' : '+ ' + plata(x.p)}</em></button>`).join('')}</div>` : '';
   n.innerHTML = `<div class="bk" data-do="cdet"></div><div class="dsh ${yaAbierta ? 'quieta' : ''}"><button class="cx" data-do="cdet" aria-label="Cerrar">×</button>${conFoto(p) ? fotoP(p, 'gr') : ''}<div class="dbody" style="${conFoto(p) ? '' : 'padding-top:50px'}">${tags(p)}<h3>${esc(p.n)}</h3>${p.d ? `<p>${esc(p.d)}</p>` : ''}${salsas}<div class="dfoot"><span class="pr">${plata(u)}</span>${!ok ? '<span class="mu">Cerrado por ahora</span>' : k ? `<div class="stp"><button data-do="men" data-a="${esc(key)}" aria-label="Uno menos">−</button><b>${k}</b><button data-do="mas" data-a="${esc(key)}" aria-label="Uno más">+</button></div>` : `<button class="go" data-do="agr" data-a="${esc(key)}">Agregar</button>`}</div></div></div>`;
   n.hidden = false; aplicarFotos(); if (antes) n.querySelector('.dsh').scrollTop = antes;
@@ -523,12 +561,12 @@ function detalle() {
 function hoja() {
   const s = $('#sheet');
   if (hecho) {
-    s.innerHTML = `<div class="sh"><div class="in"><h3>Pedido enviado</h3></div></div><div class="in">
-      <div class="ok1"><b>¡Listo, ${esc(hecho.cli.split(' ')[0])}!</b><span class="mu">Recibimos tu pedido. ${hecho.tipo === 'delivery' ? 'Te lo llevamos a ' + esc(hecho.dir) + '.' : 'Te avisamos cuando esté para retirar' + (T.dirLocal ? ' en ' + esc(T.dirLocal) : '') + '.'}${T.tiempo ? ' Demora estimada: ' + esc(T.tiempo) + '.' : ''}</span></div>
+    s.innerHTML = `<div class="sh"><div class="in"><h3>${hecho.para ? 'Preorden enviada' : 'Pedido enviado'}</h3></div></div><div class="in">
+      <div class="ok1"><b>¡Listo, ${esc(hecho.cli.split(' ')[0])}!</b><span class="mu">${hecho.para ? 'Recibimos tu preorden para <b>' + esc(paraTxt(hecho.para)) + '</b>. ' : 'Recibimos tu pedido. '}${hecho.tipo === 'delivery' ? 'Te lo llevamos a ' + esc(hecho.dir) + '.' : 'Te avisamos cuando esté para retirar' + (T.dirLocal ? ' en ' + esc(T.dirLocal) : '') + '.'}${T.tiempo && !hecho.para ? ' Demora estimada: ' + esc(T.tiempo) + '.' : ''}</span></div>
       <div id="segui">${segHtml(SEG.get(hecho.tk) || { sin: true })}</div>
       <div class="card">${hecho.lineas.map(l => `<div class="tot"><span>${l.n}× ${esc(l.nombre)}</span><span>${plata(l.total)}</span></div>`).join('')}${hecho.envio ? `<div class="tot"><span>Envío</span><span>${plata(hecho.envio)}</span></div>` : ''}<div class="tot g"><span>Total</span><span>${plata(hecho.total)}</span></div><p class="mu" style="margin-top:6px">${hecho.pago === 'Mercado Pago' ? (hecho.mpEst === 'pagado' ? '✓ Pagado con Mercado Pago.' : 'Pago con Mercado Pago en proceso: el pedido entra apenas se apruebe.') : 'Pagás ' + (hecho.pago === 'Efectivo' ? 'en efectivo al recibirlo' : 'por transferencia') + '.'}</p></div>
       ${hecho.pago === 'Transferencia' && T.alias ? `<div class="card"><h4>Datos para transferir</h4><div class="alias">${esc(T.alias)}</div><p class="mu" style="margin-top:8px">Mandanos el comprobante cuando lo tengas.</p></div>` : ''}
-      ${T.wa ? `<a class="wa" target="_blank" rel="noopener" href="https://wa.me/${esc(T.wa)}?text=${encodeURIComponent('Hola, soy ' + hecho.cli + '. Recién hice un pedido por la tienda online por ' + plata(hecho.total) + '.')}">Avisar por WhatsApp</a>` : ''}
+      ${T.wa ? `<a class="wa" target="_blank" rel="noopener" href="https://wa.me/${esc(T.wa)}?text=${encodeURIComponent('Hola, soy ' + hecho.cli + '. Recién hice ' + (hecho.para ? 'una preorden para ' + paraTxt(hecho.para) : 'un pedido') + ' por la tienda online por ' + plata(hecho.total) + '.')}">Avisar por WhatsApp</a>` : ''}
       <button class="go" data-do="mis" style="background:var(--sf);border:1px solid var(--line);color:var(--ink)">Ver mis pedidos</button>
       ${usuario ? '' : '<div class="card cta"><b>Guardá tus pedidos</b><p class="mu" style="margin:2px 0 8px">Creá una cuenta y mirá el estado y el historial desde cualquier celular.</p><button class="x" data-do="cuenta">Crear cuenta o ingresar</button></div>'}
       <button class="go" data-do="otro">Volver a la carta</button><div style="height:24px"></div></div>`;
@@ -541,6 +579,7 @@ function hoja() {
   s.innerHTML = `<div class="sh"><div class="in"><h3>Tu pedido</h3><button class="x" data-do="cerrar">Seguir eligiendo</button></div></div><div class="in">
     <div class="card">${L.map(l => `<div class="it" style="padding:10px 0;cursor:default"><div class="tx"><b>${esc(l.nombre)}</b><span class="pr">${plata(l.u * l.n)}</span></div><div class="stp"><button data-do="men" data-a="${esc(l.k)}" aria-label="Uno menos">−</button><b>${l.n}</b><button data-do="mas" data-a="${esc(l.k)}" aria-label="Uno más">+</button></div></div>`).join('')}</div>
     ${VISTA ? '' : usuario ? `<div class="card cta">Pedís como <b>${esc(usuario.nombre || usuario.email)}</b> · <button class="lnk" data-do="cuenta">Mis datos</button></div>` : AU ? '<div class="card cta"><b>¿Tenés cuenta?</b> Ingresá y completamos tus datos, y después ves el estado de tu pedido. <button class="lnk" data-do="cuenta">Ingresar o crear cuenta</button></div>' : ''}
+    ${paraHtml()}
     <div class="card"><h4>¿Cómo lo recibís?</h4><div class="seg"><button class="${del ? 'on' : ''}" data-do="tipo" data-a="delivery">Delivery</button><button class="${del ? '' : 'on'}" data-do="tipo" data-a="retiro">Lo retiro</button></div>
       ${!del && T.dirLocal ? `<p class="mu" style="margin-top:8px">Retirás en <b>${esc(T.dirLocal)}</b>.</p>` : ''}
       <label class="f">Tu nombre<input class="inp" id="f-cli" data-f="cli" value="${esc(datos.cli)}" autocomplete="name" maxlength="60"></label>
@@ -554,26 +593,26 @@ function hoja() {
         <button class="op ${pagoSel() === 'Transferencia' ? 'on' : ''}" data-do="pago" data-a="Transferencia"><i></i><span>Transferir al alias<br><small class="mu" style="font-weight:400">Te mostramos el alias y nos mandás el comprobante.</small></span></button></div>` : ''}${pagoSel() === 'Mercado Pago' ? '<p class="mu" style="margin-top:8px">El pedido entra apenas se aprueba el pago.</p>' : ''}</div>
     <div class="card" id="tot">${totHtml()}</div>
     ${error ? `<p class="err">${esc(error)}</p>` : ''}
-    <button class="go" id="btn-env" data-do="enviar" ${enviando || bloqueaDir() ? 'disabled' : ''}>${enviando ? (pagoSel() === 'Mercado Pago' ? 'Abriendo Mercado Pago…' : 'Enviando…') : pagoSel() === 'Mercado Pago' ? 'Pagar con Mercado Pago' : 'Enviar pedido'}</button>
-    <p class="mu" style="text-align:center;margin:10px 0 30px">Al enviarlo, el local recibe tu pedido y lo empieza a preparar.</p></div>`;
+    <button class="go" id="btn-env" data-do="enviar" ${enviando || bloqueaDir() ? 'disabled' : ''}>${enviando ? (pagoSel() === 'Mercado Pago' ? 'Abriendo Mercado Pago…' : 'Enviando…') : pagoSel() === 'Mercado Pago' ? 'Pagar con Mercado Pago' : esPre() ? 'Enviar preorden' : 'Enviar pedido'}</button>
+    <p class="mu" style="text-align:center;margin:10px 0 30px">${esPre() ? 'Al enviarla, el local recibe tu preorden y la prepara para el horario que elegiste.' : 'Al enviarlo, el local recibe tu pedido y lo empieza a preparar.'}</p></div>`;
   s.hidden = false;
   if (fid) { const n = document.getElementById(fid); if (n && n !== ae) { n.focus(); try { n.setSelectionRange(ss, ss) } catch (_) {} } }
 }
 
 async function enviar() {
   const L = lineas(), del = datos.tipo === 'delivery', v = k => String(datos[k] || '').trim();
-  error = VISTA ? 'Esto es una vista previa: no se envían pedidos.' : !estado().ok ? 'En este momento no estamos tomando pedidos.' : !L.length ? 'Agregá algún plato.' : minimo() && subtotal() < minimo() ? 'El pedido mínimo es de ' + plata(minimo()) + '.' : v('cli').length < 2 ? 'Escribí tu nombre.' : v('tel').replace(/\D/g, '').length < 8 ? 'Escribí un teléfono para poder avisarte.' : del && v('dir').length < 4 ? 'Escribí la dirección de entrega.' : del && mapaOn() && !(datos.ver && datos.ver.ok) ? (datos.ver && datos.ver.motivo === 'fuera' ? 'Esa dirección está fuera de nuestra zona de envío. Podés retirar en el local o escribirnos por WhatsApp.' : 'Elegí tu dirección de la lista para calcular el envío.') : del && !mapaOn() && (T.zonas || []).length && !zona() ? 'Elegí tu zona.' : '';
+  error = VISTA ? 'Esto es una vista previa: no se envían pedidos.' : !puedePedir() ? 'En este momento no estamos tomando pedidos.' : !L.length ? 'Agregá algún plato.' : esPre() && !turnos().some(t => t.d === datos.pdia && t.h.includes(datos.phora)) ? (datos.phora ? 'Ese horario ya pasó. Elegí otro.' : 'Elegí el día y la hora de tu preorden.') : minimo() && subtotal() < minimo() ? 'El pedido mínimo es de ' + plata(minimo()) + '.' : v('cli').length < 2 ? 'Escribí tu nombre.' : v('tel').replace(/\D/g, '').length < 8 ? 'Escribí un teléfono para poder avisarte.' : del && v('dir').length < 4 ? 'Escribí la dirección de entrega.' : del && mapaOn() && !(datos.ver && datos.ver.ok) ? (datos.ver && datos.ver.motivo === 'fuera' ? 'Esa dirección está fuera de nuestra zona de envío. Podés retirar en el local o escribirnos por WhatsApp.' : 'Elegí tu dirección de la lista para calcular el envío.') : del && !mapaOn() && (T.zonas || []).length && !zona() ? 'Elegí tu zona.' : '';
   if (error) { hoja(); return }
   enviando = true; hoja();
   if (pagoSel() === 'Mercado Pago') { await pagarMP(L, del, v); return }
   const total = subtotal() + envio(), id = String(Date.now() * 1000 + Math.floor(Math.random() * 1000)), tk = nuevoTk();
-  const ped = { v: 1, cli: v('cli').slice(0, 60), tel: v('tel').slice(0, 30), tipo: del ? 'delivery' : 'retiro', dir: del ? (v('dir') + (mapaOn() && v('dir2') ? ' · ' + v('dir2') : '')).slice(0, 160) : '', zona: del && zona() ? zona().id : '', ...(del && mapaOn() && tieneGeo() ? { lat: +datos.lat.toFixed(6), lng: +datos.lng.toFixed(6), pid: String(datos.pid || '').slice(0, 200) } : {}), pago: datos.pago === 'Efectivo' ? 'Efectivo' : 'Transferencia', nota: v('nota').slice(0, 200), items: L.map(l => ({ r: l.p.id, q: l.n, ...(l.o ? { s: l.o.id } : {}) })), total, tk };
+  const ped = { v: 1, cli: v('cli').slice(0, 60), tel: v('tel').slice(0, 30), tipo: del ? 'delivery' : 'retiro', dir: del ? (v('dir') + (mapaOn() && v('dir2') ? ' · ' + v('dir2') : '')).slice(0, 160) : '', zona: del && zona() ? zona().id : '', ...(del && mapaOn() && tieneGeo() ? { lat: +datos.lat.toFixed(6), lng: +datos.lng.toFixed(6), pid: String(datos.pid || '').slice(0, 200) } : {}), pago: datos.pago === 'Efectivo' ? 'Efectivo' : 'Transferencia', nota: v('nota').slice(0, 200), items: L.map(l => ({ r: l.p.id, q: l.n, ...(l.o ? { s: l.o.id } : {}) })), total, tk, ...(paraElegido() ? { para: paraElegido() } : {}) };
   try {
     await FS.setDoc(FS.doc(db, 'tienda', slug, 'pedidos', id), { j: JSON.stringify(ped), t: FS.serverTimestamp(), ...(usuario ? { u: usuario.uid } : {}) });
     guardarLocal({ tk, id, total, fecha: Date.now() }); SEG.set(tk, { tk, sin: true, id, total });
     hecho = { ...ped, id, envio: envio(), lineas: L.map(l => ({ n: l.n, nombre: l.nombre, total: l.u * l.n })) };
     try { localStorage.setItem('tienda_datos', JSON.stringify({ cli: ped.cli, tel: ped.tel, dir: v('dir'), dir2: v('dir2'), zona: datos.zona, tipo: datos.tipo, pago: ped.pago, ...(mapaOn() && datos.ver && datos.ver.ok ? { lat: datos.lat, lng: datos.lng, pid: datos.pid, nok: true } : {}) })) } catch (e) {}
-    cart.clear(); datos.nota = '';
+    cart.clear(); datos.nota = datos.pdia = datos.phora = '';
   } catch (e) { error = 'No pudimos enviar el pedido. Revisá tu conexión y probá de nuevo.' }
   enviando = false; refrescarBotones(); hoja(); scrollTo(0, 0); $('#sheet').scrollTop = 0; if (hecho) { cargarSeg(hecho.tk).then(() => { const n = $('#segui'); if (n && hecho) n.innerHTML = segHtml(SEG.get(hecho.tk)) }); cargarMis().then(refrescarTop) }
 }
@@ -588,7 +627,7 @@ async function llamar(nombre, data) {
 }
 async function pagarMP(L, del, v) {
   const tk = nuevoTk();
-  const ped = { cli: v('cli').slice(0, 60), tel: v('tel').slice(0, 30), tipo: del ? 'delivery' : 'retiro', dir: del ? (v('dir') + (mapaOn() && v('dir2') ? ' · ' + v('dir2') : '')).slice(0, 160) : '', zona: del && zona() ? zona().id : '', ...(del && mapaOn() && tieneGeo() ? { lat: +datos.lat.toFixed(6), lng: +datos.lng.toFixed(6), pid: String(datos.pid || '').slice(0, 200) } : {}), nota: v('nota').slice(0, 200), items: L.map(l => ({ r: l.p.id, q: l.n, ...(l.o ? { s: l.o.id } : {}) })), tk };
+  const ped = { cli: v('cli').slice(0, 60), tel: v('tel').slice(0, 30), tipo: del ? 'delivery' : 'retiro', dir: del ? (v('dir') + (mapaOn() && v('dir2') ? ' · ' + v('dir2') : '')).slice(0, 160) : '', zona: del && zona() ? zona().id : '', ...(del && mapaOn() && tieneGeo() ? { lat: +datos.lat.toFixed(6), lng: +datos.lng.toFixed(6), pid: String(datos.pid || '').slice(0, 200) } : {}), nota: v('nota').slice(0, 200), items: L.map(l => ({ r: l.p.id, q: l.n, ...(l.o ? { s: l.o.id } : {}) })), tk, ...(paraElegido() ? { para: paraElegido() } : {}) };
   try {
     const r = await llamar('mpCrear', { n: slug, ped });
     if (!r || !r.url || !/^https:\/\/([a-z0-9-]+\.)*mercadopago\.com(\.ar)?\//.test(r.url)) throw new Error('sin-link');
@@ -615,7 +654,7 @@ async function volverDeMP() {
     guardarLocal({ tk: h.tk, id: h.id, total: h.total, fecha: Date.now() }); SEG.set(h.tk, { tk: h.tk, sin: true, id: h.id, total: h.total });
     hecho = { ...h, mpEst: est }; delete hecho.carrito; hoja(); cargarMis().then(refrescarTop);
   } else { // no se pagó: vuelve el carrito para intentar de nuevo
-    (h.carrito || []).forEach(([k, n]) => cart.set(k, n)); refrescarBotones();
+    (h.carrito || []).forEach(([k, n]) => cart.set(k, n)); if (h.para) [datos.pdia, datos.phora] = h.para.split(' '); refrescarBotones();
     error = 'El pago no se completó y el pedido no se envió. Podés intentar de nuevo o elegir otro medio de pago.'; hoja();
   }
 }
@@ -668,7 +707,7 @@ document.addEventListener('input', e => {
   if (t.id === 'q') { q = t.value; pintar(); return }
   if (t.dataset.c) { fc[t.dataset.c] = t.value; if (errA) { errA = ''; const n = document.querySelector('#cuenta .err'); if (n) n.remove() } return }
   if (t.dataset.f === 'dir' && mapaOn()) { datos.dir = t.value; dirEscribe(t.value) }
-  if (t.dataset.f) { datos[t.dataset.f] = t.value; if (error) { error = ''; const n = document.querySelector('.err'); if (n) n.remove() } if (t.dataset.f === 'zona') hoja() }
+  if (t.dataset.f) { datos[t.dataset.f] = t.value; if (error) { error = ''; const n = document.querySelector('.err'); if (n) n.remove() } if (t.dataset.f === 'pdia') datos.phora = ''; if (t.dataset.f === 'zona' || t.dataset.f === 'pdia') hoja() }
 });
 
 
@@ -722,9 +761,9 @@ function segHtml(s) {
   if (s.sin) return `<div class="card est"><span class="eb">Enviado</span><b>Esperando que el local lo confirme</b><p class="mu" style="margin-top:4px">Ya recibimos tu pedido. Apenas el local lo vea, acá aparece cómo va. Esta pantalla se actualiza sola.</p></div>`;
   if (s.est === 'canc') return `<div class="card est canc"><span class="eb">Cancelado</span><b>El local canceló este pedido</b><p class="mu" style="margin-top:4px">Si tenés dudas, escribinos${T.wa ? ` por <a href="https://wa.me/${esc(T.wa)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}.</p></div>`;
   const ps = pasos(s.tipo), i = Math.max(0, ps.findIndex(p => p[0] === s.est));
-  return `<div class="card"><div class="tl">${ps.map(([k, n], j) => `<div class="pa ${j < i || s.est === 'fin' ? 'hecho' : j === i ? 'ahora' : ''}"><i>${j < i || s.est === 'fin' ? '✓' : ''}</i><span>${n}</span></div>`).join('')}</div></div>`;
+  return `<div class="card">${s.para && s.est !== 'fin' ? `<p style="margin-bottom:10px">📅 Preorden para <b>${esc(paraTxt(s.para))}</b></p>` : ''}<div class="tl">${ps.map(([k, n], j) => `<div class="pa ${j < i || s.est === 'fin' ? 'hecho' : j === i ? 'ahora' : ''}"><i>${j < i || s.est === 'fin' ? '✓' : ''}</i><span>${n}</span></div>`).join('')}</div></div>`;
 }
-const ordenFila = s => `<button class="ord" data-do="vped" data-a="${esc(s.tk)}"><div class="od"><b>${s.n ? 'Pedido #' + esc(s.n) : 'Pedido enviado'}</b><small>${esc(cuandoDe(s.id))}</small>${s.items ? `<small>${esc(s.items.map(i => i.q + '× ' + i.n).join(', ').slice(0, 90))}</small>` : ''}</div><div class="or"><span class="eb ${s.est === 'canc' ? 'canc' : s.est === 'fin' ? 'fin' : ''}">${esc(estTxt(s))}</span><b>${plata(s.total)}</b></div></button>`;
+const ordenFila = s => `<button class="ord" data-do="vped" data-a="${esc(s.tk)}"><div class="od"><b>${s.n ? 'Pedido #' + esc(s.n) : 'Pedido enviado'}</b><small>${esc(cuandoDe(s.id))}</small>${s.para && enCurso(s) ? `<small>📅 Para ${esc(paraTxt(s.para))}</small>` : ''}${s.items ? `<small>${esc(s.items.map(i => i.q + '× ' + i.n).join(', ').slice(0, 90))}</small>` : ''}</div><div class="or"><span class="eb ${s.est === 'canc' ? 'canc' : s.est === 'fin' ? 'fin' : ''}">${esc(estTxt(s))}</span><b>${plata(s.total)}</b></div></button>`;
 
 function cuentaUI() {
   const c = $('#cuenta');
