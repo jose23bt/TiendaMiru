@@ -7,11 +7,11 @@
   'use strict';
   const DESDE = '2026-12-15', HASTA = '2027-01-08';
   const DIAS = {
-    '2026-12-24': '', '2026-12-25': '19:00-23:30',
+    '2026-12-22': '19:00-23:30', '2026-12-24': '', '2026-12-25': '19:00-23:30',
     '2026-12-31': '', '2027-01-01': '', '2027-01-02': '', '2027-01-03': '', '2027-01-04': '', '2027-01-05': '', '2027-01-06': '', '2027-01-07': ''
   };
   const FILAS = [
-    { hasta: '2026-12-22', fecha: '22 dic', sobre: 'Martes', txt: 'Estamos abiertos', corto: '22/12 (martes) abiertos', clase: 'claro' },
+    { hasta: '2026-12-22', fecha: '22 dic', sobre: 'Martes · Estamos abiertos', txt: '19:00 a 23:30 hs', corto: '22/12 (martes) de 19 a 23:30', clase: 'claro' },
     { hasta: '2026-12-24', fecha: '24 dic', txt: 'Cerrado', corto: '24/12 cerrado' },
     { hasta: '2026-12-25', fecha: '25 dic', sobre: 'Abrimos a la noche', txt: '19:00 a 23:30 hs', corto: '25/12 de 19 a 23:30', clase: 'fuerte' },
     { hasta: '2027-01-07', fecha: '31 dic', chapa: 'Hasta el 7 de enero', txt: 'Cerrado', corto: '31/12 al 7/1 cerrado' },
