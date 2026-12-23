@@ -92,6 +92,7 @@ h2+.list,h2+.grid,h2+.dest{margin-top:10px}
 .pr{font-weight:800}
 .sl{display:block;color:var(--mu);font-size:12.5px;font-weight:600}
 .add.n{font-size:16px;font-weight:800}
+.elp{margin-top:8px}.elp>span{display:block;font-weight:600;margin-bottom:4px}.elp>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(98px,1fr));gap:6px}.elp button{min-height:46px;border:1px solid var(--line);background:var(--sf);border-radius:var(--rb);padding:6px;font-weight:600;font-size:15px}.elp button.on{background:var(--c);border-color:var(--c);color:var(--ci)}
 .ops{margin:4px 0 16px}.ops>b{display:block;margin-bottom:8px}
 .op{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--line);background:var(--sf);border-radius:var(--rb);padding:11px 12px;margin-top:6px}.op i{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--line)}.op span{flex:1;font-weight:600}.op em{font-style:normal;color:var(--mu);font-weight:700}.op.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 12%,var(--sf))}.op.on i{border-color:var(--c);background:radial-gradient(var(--c) 45%,transparent 50%)}
 /* destacados */
@@ -211,7 +212,7 @@ header{position:relative}
 <div id="aviso" role="status" aria-live="polite"></div>
 <div id="sheet" hidden></div>
 <div id="cuenta" hidden></div>
-<script src="nube-config.js?v=202612221731"></script>
+<script src="nube-config.js?v=202612231517"></script>
 <script src="/js/fiestas.js?v=6"></script>
 <script type="module">
 /* ==================== Tienda online ====================
@@ -233,16 +234,30 @@ const VISTA = params.has('vista');
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 // Número de WhatsApp para wa.me (Argentina): 11 5907-6070, 011…, 15…, +54 11… → 5491159076070. Igual que en la portada (js/util.js).
 const waNum = v => { let n = String(v || '').replace(/\D/g, '').replace(/^0+/, ''); if (/^15\d{8}$/.test(n)) n = '11' + n.slice(2); if (n.length === 10) n = '549' + n; else if (/^54[1-8]\d{9}$/.test(n)) n = '549' + n.slice(2); return n.length >= 12 ? n : ''; };
-let T = null, db = null, FS = null, q = '', enviando = false, hecho = null, error = '', detId = null, detS = '', okAntes = null;
+let T = null, db = null, FS = null, q = '', enviando = false, hecho = null, error = '', detId = null, detS = '', detE = [], okAntes = null;
 const FOTOS = {}; // id de foto -> data:image/jpeg
-const cart = new Map(); // «idPlato» o «idPlato~idSalsa» -> cantidad (una pasta con salsa distinta es otra línea)
+const cart = new Map(); // «idPlato», «idPlato~idSalsa» o «idPlato~~margarita|pepperoni» -> cantidad (con otra salsa u otras pizzas es otra línea)
 let datos = { cli: '', tel: '', dir: '', dir2: '', zona: '', tipo: 'delivery', pago: 'Efectivo', nota: '', lat: null, lng: null, pid: '', nok: false, ver: null, pdia: '', phora: '' };
 try { Object.assign(datos, JSON.parse(localStorage.getItem('tienda_datos') || '{}'), { nota: '', ver: null, pdia: '', phora: '' }) } catch (e) {}
 
 const platos = () => T.cats.flatMap(c => c.items);
 const plato = id => platos().find(p => String(p.id) === String(id));
-const clave = (id, sa) => sa ? id + '~' + sa : String(id);
-const lineas = () => [...cart].map(([k, n]) => { const [id, sa = ''] = k.split('~'), p = plato(id), o = sa && p && p.o ? p.o.find(x => String(x.id) === sa) : null; return { k, p, n, o, u: p ? p.p + (o ? o.p : 0) : 0, nombre: p ? p.n + (o ? ' + ' + o.n : '') : '' } }).filter(l => l.p && l.n > 0 && (l.o || !l.k.includes('~')));
+/* Promos de pizzas a elección: salen del nombre del plato en Carta y costos. «Promo 2 pizzas grandes (margarita, napolitana o pepperoni)»
+   → { n: 2, o: ['margarita', 'napolitana', 'pepperoni'] }: el cliente elige las 2, repetidas o distintas. Hace falta «N pizzas» antes del
+   paréntesis y las opciones adentro, con «o» antes de la última. Cualquier otro nombre → null (no hay nada para elegir).
+   Las mismas funciones están en public/tienda.html, public/index.html y functions/elegir.js: si se cambia una, cambiar las otras. */
+const eleccionDe = nombre => {
+  const m = /^([^()]*)\(([^()]*)\)/.exec(String(nombre || '')), k = m && /(?:^|\s)([1-6])\s+pizzas?(?:\s|$)/i.exec(m[1]);
+  if (!k || !/\s[ou]\s/i.test(m[2])) return null;
+  const o = [...new Set(m[2].split(/\s*,\s*(?:[ou]\s+)?|\s+[ou]\s+/i).map(x => x.replace(/[~|]/g, '').trim()).filter(Boolean))];
+  return o.length > 1 ? { n: +k[1], o } : null;
+};
+// lo elegido, validado y en el orden de la carta (null si falta alguna o no está entre las opciones)
+const eleccionOk = (el, l) => el && Array.isArray(l) && l.length === el.n && l.every(x => el.o.includes(x)) ? el.o.flatMap(x => l.filter(y => y === x)) : null;
+// «Promo 2 pizzas grandes (1 margarita + 1 pepperoni)»
+const conEleccion = (nombre, l) => { const t = '(' + [...new Set(l)].map(x => l.filter(y => y === x).length + ' ' + x).join(' + ') + ')', s = String(nombre || ''); return eleccionDe(s) ? s.replace(/\([^()]*\)/, () => t) : s + ' ' + t; };
+const clave = (id, sa, el) => id + (sa || el ? '~' + (sa || '') : '') + (el ? '~' + el.join('|') : '');
+const lineas = () => [...cart].map(([k, n]) => { const [id, sa = '', es = ''] = k.split('~'), p = plato(id), o = sa && p && p.o ? p.o.find(x => String(x.id) === sa) : null, el = p ? eleccionDe(p.n) : null, e = eleccionOk(el, es.split('|')); return { k, p, n, o, e, u: p ? p.p + (o ? o.p : 0) : 0, nombre: p ? (e ? conEleccion(p.n, e) : p.n) + (o ? ' + ' + o.n : '') : '', ok: (o || !sa) && (el ? !!e : !es) } }).filter(l => l.p && l.n > 0 && l.ok);
 const cuenta = () => lineas().reduce((s, l) => s + l.n, 0);
 const cuentaPlato = id => lineas().filter(l => String(l.p.id) === String(id)).reduce((s, l) => s + l.n, 0);
 const subtotal = () => lineas().reduce((s, l) => s + l.u * l.n, 0);
@@ -488,7 +503,8 @@ function videoPortada() {
 function accion(p) {
   if (!puedePedir()) return '';
   const id = esc(p.id);
-  if (p.o) { const k = cuentaPlato(p.id); return `<button class="add ${k ? 'n' : ''}" data-do="det" data-a="${id}" aria-label="Elegir adicionales de ${esc(p.n)}">${k || '+'}</button>` }
+  const el = eleccionDe(p.n);
+  if (p.o || el) { const k = cuentaPlato(p.id); return `<button class="add ${k ? 'n' : ''}" data-do="det" data-a="${id}" aria-label="${el ? 'Elegir las pizzas' : 'Elegir adicionales'} de ${esc(p.n)}">${k || '+'}</button>` }
   const k = cart.get(String(p.id)) || 0;
   return k ? `<div class="stp" data-do="x"><button data-do="men" data-a="${id}" aria-label="Uno menos">−</button><b>${k}</b><button data-do="mas" data-a="${id}" aria-label="Uno más">+</button></div>` : `<button class="add" data-do="mas" data-a="${id}" aria-label="Agregar ${esc(p.n)}">+</button>`;
 }
@@ -496,10 +512,10 @@ const acc = p => `<span class="acc" data-acc="${esc(p.id)}">${accion(p)}</span>`
 const tags = p => p.g ? `<span class="tag">${esc(p.g)}</span>` : '';
 
 function itemLista(p) {
-  return `<article class="it" data-do="det" data-a="${esc(p.id)}"><div class="tx">${tags(p)}<b>${esc(p.n)}</b>${p.d ? `<small>${esc(p.d)}</small>` : ''}<span class="pr">${plata(p.p)}</span>${p.o ? '<span class="sl">+ adicionales a elección</span>' : ''}</div>${conFoto(p) ? `<div class="rt ov">${fotoP(p)}${acc(p)}</div>` : `<div class="rt">${acc(p)}</div>`}</article>`;
+  return `<article class="it" data-do="det" data-a="${esc(p.id)}"><div class="tx">${tags(p)}<b>${esc(p.n)}</b>${p.d ? `<small>${esc(p.d)}</small>` : ''}<span class="pr">${plata(p.p)}</span>${p.o ? '<span class="sl">+ adicionales a elección</span>' : ''}${eleccionDe(p.n) ? '<span class="sl">Elegís las pizzas</span>' : ''}</div>${conFoto(p) ? `<div class="rt ov">${fotoP(p)}${acc(p)}</div>` : `<div class="rt">${acc(p)}</div>`}</article>`;
 }
 function itemGrilla(p) {
-  return `<article class="gi" data-do="det" data-a="${esc(p.id)}">${conFoto(p) ? fotoP(p) : `<span class="ph vacio"><b>${esc((p.n || '?').trim()[0] || '?')}</b></span>`}<div class="tx">${tags(p)}<b>${esc(p.n)}</b>${p.d ? `<small>${esc(p.d)}</small>` : ''}</div><div class="pie"><span class="pr">${plata(p.p)}${p.o ? '<span class="sl">+ adicionales</span>' : ''}</span>${acc(p)}</div></article>`;
+  return `<article class="gi" data-do="det" data-a="${esc(p.id)}">${conFoto(p) ? fotoP(p) : `<span class="ph vacio"><b>${esc((p.n || '?').trim()[0] || '?')}</b></span>`}<div class="tx">${tags(p)}<b>${esc(p.n)}</b>${p.d ? `<small>${esc(p.d)}</small>` : ''}</div><div class="pie"><span class="pr">${plata(p.p)}${p.o ? '<span class="sl">+ adicionales</span>' : ''}${eleccionDe(p.n) ? '<span class="sl">Elegís las pizzas</span>' : ''}</span>${acc(p)}</div></article>`;
 }
 const itemDest = p => `<article class="dc" data-do="det" data-a="${esc(p.id)}">${conFoto(p) ? fotoP(p) : `<span class="ph vacio"><b>${esc((p.n || '?').trim()[0] || '?')}</b></span>`}<div class="tx">${tags(p)}<b>${esc(p.n)}</b></div><div class="pie"><span class="pr">${plata(p.p)}</span>${acc(p)}</div></article>`;
 
@@ -552,9 +568,10 @@ function detalle() {
   const n = $('#det'), p = detId && T ? plato(detId) : null;
   if (!p) { n.hidden = true; n.innerHTML = ''; return }
   const yaAbierta = !n.hidden, antes = yaAbierta && n.querySelector('.dsh') ? n.querySelector('.dsh').scrollTop : 0; // si ya estaba abierta, no se anima de nuevo ni pierde el desplazamiento
-  const ok = puedePedir(), o = p.o && detS ? p.o.find(x => String(x.id) === detS) : null, key = clave(p.id, o ? o.id : ''), k = cart.get(key) || 0, u = p.p + (o ? o.p : 0);
+  const ok = puedePedir(), o = p.o && detS ? p.o.find(x => String(x.id) === detS) : null, el = eleccionDe(p.n), sel = eleccionOk(el, detE), falta = el ? el.n - detE.filter(Boolean).length : 0, key = clave(p.id, o ? o.id : '', sel), k = cart.get(key) || 0, u = p.p + (o ? o.p : 0);
+  const pizzas = el ? `<div class="ops"><b>${el.n > 1 ? 'Elegí tus ' + el.n + ' pizzas <span class="mu">(podés repetir)</span>' : 'Elegí tu pizza'}</b>${Array.from({ length: el.n }, (_, i) => `<div class="elp" role="group" aria-label="Pizza ${i + 1}">${el.n > 1 ? `<span class="mu">Pizza ${i + 1}</span>` : ''}<div>${el.o.map((x, j) => `<button class="${detE[i] === x ? 'on' : ''}" aria-pressed="${detE[i] === x}" data-do="elp" data-a="${i}|${j}">${esc(x[0].toUpperCase() + x.slice(1))}</button>`).join('')}</div></div>`).join('')}</div>` : '';
   const salsas = p.o ? `<div class="ops"><b>Adicionales <span class="mu">(opcional)</span></b>${[{ id: '', n: 'Sin adicional', p: 0 }, ...p.o].map(x => `<button class="op ${String(x.id) === detS ? 'on' : ''}" data-do="sal" data-a="${esc(x.id)}"><i></i><span>${esc(x.n)}</span><em>${x.id === '' ? '' : '+ ' + plata(x.p)}</em></button>`).join('')}</div>` : '';
-  n.innerHTML = `<div class="bk" data-do="cdet"></div><div class="dsh ${yaAbierta ? 'quieta' : ''}"><button class="cx" data-do="cdet" aria-label="Cerrar">×</button>${conFoto(p) ? fotoP(p, 'gr') : ''}<div class="dbody" style="${conFoto(p) ? '' : 'padding-top:50px'}">${tags(p)}<h3>${esc(p.n)}</h3>${p.d ? `<p>${esc(p.d)}</p>` : ''}${salsas}<div class="dfoot"><span class="pr">${plata(u)}</span>${!ok ? '<span class="mu">Cerrado por ahora</span>' : k ? `<div class="stp"><button data-do="men" data-a="${esc(key)}" aria-label="Uno menos">−</button><b>${k}</b><button data-do="mas" data-a="${esc(key)}" aria-label="Uno más">+</button></div>` : `<button class="go" data-do="agr" data-a="${esc(key)}">Agregar</button>`}</div></div></div>`;
+  n.innerHTML = `<div class="bk" data-do="cdet"></div><div class="dsh ${yaAbierta ? 'quieta' : ''}"><button class="cx" data-do="cdet" aria-label="Cerrar">×</button>${conFoto(p) ? fotoP(p, 'gr') : ''}<div class="dbody" style="${conFoto(p) ? '' : 'padding-top:50px'}">${tags(p)}<h3>${esc(p.n)}</h3>${p.d ? `<p>${esc(p.d)}</p>` : ''}${pizzas}${salsas}<div class="dfoot"><span class="pr">${plata(u)}</span>${!ok ? '<span class="mu">Cerrado por ahora</span>' : el && !sel ? `<button class="go" disabled>${falta === 1 ? 'Falta elegir 1 pizza' : 'Faltan elegir ' + falta + ' pizzas'}</button>` : k ? `<div class="stp"><button data-do="men" data-a="${esc(key)}" aria-label="Uno menos">−</button><b>${k}</b><button data-do="mas" data-a="${esc(key)}" aria-label="Uno más">+</button></div>` : `<button class="go" data-do="agr" data-a="${esc(key)}">Agregar</button>`}</div></div></div>`;
   n.hidden = false; aplicarFotos(); if (antes) n.querySelector('.dsh').scrollTop = antes;
 }
 
@@ -606,7 +623,7 @@ async function enviar() {
   enviando = true; hoja();
   if (pagoSel() === 'Mercado Pago') { await pagarMP(L, del, v); return }
   const total = subtotal() + envio(), id = String(Date.now() * 1000 + Math.floor(Math.random() * 1000)), tk = nuevoTk();
-  const ped = { v: 1, cli: v('cli').slice(0, 60), tel: v('tel').slice(0, 30), tipo: del ? 'delivery' : 'retiro', dir: del ? (v('dir') + (mapaOn() && v('dir2') ? ' · ' + v('dir2') : '')).slice(0, 160) : '', zona: del && zona() ? zona().id : '', ...(del && mapaOn() && tieneGeo() ? { lat: +datos.lat.toFixed(6), lng: +datos.lng.toFixed(6), pid: String(datos.pid || '').slice(0, 200) } : {}), pago: datos.pago === 'Efectivo' ? 'Efectivo' : 'Transferencia', nota: v('nota').slice(0, 200), items: L.map(l => ({ r: l.p.id, q: l.n, ...(l.o ? { s: l.o.id } : {}) })), total, tk, ...(paraElegido() ? { para: paraElegido() } : {}) };
+  const ped = { v: 1, cli: v('cli').slice(0, 60), tel: v('tel').slice(0, 30), tipo: del ? 'delivery' : 'retiro', dir: del ? (v('dir') + (mapaOn() && v('dir2') ? ' · ' + v('dir2') : '')).slice(0, 160) : '', zona: del && zona() ? zona().id : '', ...(del && mapaOn() && tieneGeo() ? { lat: +datos.lat.toFixed(6), lng: +datos.lng.toFixed(6), pid: String(datos.pid || '').slice(0, 200) } : {}), pago: datos.pago === 'Efectivo' ? 'Efectivo' : 'Transferencia', nota: v('nota').slice(0, 200), items: L.map(l => ({ r: l.p.id, q: l.n, ...(l.o ? { s: l.o.id } : {}), ...(l.e ? { e: l.e } : {}) })), total, tk, ...(paraElegido() ? { para: paraElegido() } : {}) };
   try {
     await FS.setDoc(FS.doc(db, 'tienda', slug, 'pedidos', id), { j: JSON.stringify(ped), t: FS.serverTimestamp(), ...(usuario ? { u: usuario.uid } : {}) });
     guardarLocal({ tk, id, total, fecha: Date.now() }); SEG.set(tk, { tk, sin: true, id, total });
@@ -627,7 +644,7 @@ async function llamar(nombre, data) {
 }
 async function pagarMP(L, del, v) {
   const tk = nuevoTk();
-  const ped = { cli: v('cli').slice(0, 60), tel: v('tel').slice(0, 30), tipo: del ? 'delivery' : 'retiro', dir: del ? (v('dir') + (mapaOn() && v('dir2') ? ' · ' + v('dir2') : '')).slice(0, 160) : '', zona: del && zona() ? zona().id : '', ...(del && mapaOn() && tieneGeo() ? { lat: +datos.lat.toFixed(6), lng: +datos.lng.toFixed(6), pid: String(datos.pid || '').slice(0, 200) } : {}), nota: v('nota').slice(0, 200), items: L.map(l => ({ r: l.p.id, q: l.n, ...(l.o ? { s: l.o.id } : {}) })), tk, ...(paraElegido() ? { para: paraElegido() } : {}) };
+  const ped = { cli: v('cli').slice(0, 60), tel: v('tel').slice(0, 30), tipo: del ? 'delivery' : 'retiro', dir: del ? (v('dir') + (mapaOn() && v('dir2') ? ' · ' + v('dir2') : '')).slice(0, 160) : '', zona: del && zona() ? zona().id : '', ...(del && mapaOn() && tieneGeo() ? { lat: +datos.lat.toFixed(6), lng: +datos.lng.toFixed(6), pid: String(datos.pid || '').slice(0, 200) } : {}), nota: v('nota').slice(0, 200), items: L.map(l => ({ r: l.p.id, q: l.n, ...(l.o ? { s: l.o.id } : {}), ...(l.e ? { e: l.e } : {}) })), tk, ...(paraElegido() ? { para: paraElegido() } : {}) };
   try {
     const r = await llamar('mpCrear', { n: slug, ped });
     if (!r || !r.url || !/^https:\/\/([a-z0-9-]+\.)*mercadopago\.com(\.ar)?\//.test(r.url)) throw new Error('sin-link');
@@ -689,7 +706,8 @@ document.addEventListener('click', e => {
   }
   if (d === 'cat') { const h = document.getElementById('c' + a); if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); return }
   if (d === 'modo') { const n = esOscuro() ? 'claro' : 'oscuro', sis = oscMQ.matches ? 'oscuro' : 'claro'; try { (n === sis && (T.tema || {}).modo === 'auto') ? localStorage.removeItem(MODO_K) : localStorage.setItem(MODO_K, n) } catch (e) {} tema(); refrescarTop(); return }
-  if (d === 'det') { detId = a; detS = ''; detalle(); return }
+  if (d === 'det') { detId = a; detS = ''; detE = []; detalle(); return }
+  if (d === 'elp') { const [i, j] = a.split('|'), p = plato(detId), el = p && eleccionDe(p.n); if (el) { detE = Array.from({ length: el.n }, (_, x) => x === +i ? el.o[+j] : detE[x] || ''); detalle(); const b = document.querySelector(`#det [data-do="elp"][data-a="${a}"]`); if (b) b.focus({ preventScroll: true }) } return }
   if (d === 'sal') { detS = a; detalle(); return }
   if (d === 'cdet') { detId = null; detalle(); return }
   if (d === 'ver') { error = ''; hoja(); return }
@@ -921,7 +939,7 @@ if (VISTA) {
     T = JSON.parse(s.data().j);
     T.wa = waNum(T.wa); // «11 5907-6070» → 5491159076070: wa.me necesita el número completo con 549
     mostrar(); cargarFotos(); iniciarAuth(); cargarMis().then(refrescarTop); volverDeMP();
-    { const pl = params.get('plato'); if (pl && plato(pl) && !params.get('mp')) { detId = String(plato(pl).id); detS = ''; detalle() } } // enlace directo a un plato (lo usa tiendamiru.com)
+    { const pl = params.get('plato'); if (pl && plato(pl) && !params.get('mp')) { detId = String(plato(pl).id); detS = ''; detE = []; detalle() } } // enlace directo a un plato (lo usa tiendamiru.com)
     setInterval(() => { if ($('#sheet').hidden && !detId && document.activeElement.id !== 'q' && estado().ok !== okAntes) pintar(); else { const e = estado(), n = $('#est'); if (n) { n.lastChild.textContent = e.txt } } }, 60000); // el cartel de abierto o cerrado se actualiza solo
   } catch (e) {
     $('#app').innerHTML = `<div class="ld">${e && e.message === 'sin-tienda' ? 'Esta tienda todavía no está publicada.' : 'No pudimos cargar la carta. Revisá tu conexión y recargá la página.'}</div>`;
